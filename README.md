@@ -62,3 +62,26 @@ python -m unittest -v
 The tests cover chunk-boundary sizes (1, 255, 256, 257 ... 960 KiB), payloads
 containing protocol bytes, a closed update window, NAK mid-transfer, the board
 going silent, a wrong DONE count, garbage responses, and bad input files.
+
+## Writing the update to flash (Requirement 2)
+
+After a valid header, `fw_update.c` erases the whole application region
+(`0x08010000`-`0x080FFFFF`, about 11 s), then programs each received byte with
+`flash_writer.c` and reads it back before the chunk is ACKed. The last double
+word is padded with `0xFF`. The first 8 bytes (stack pointer and reset vector)
+are written last, so if a transfer stops partway the User button will not
+start the half-written image. After `Success`, press B1 to start the new
+application.
+
+## End-to-end test log
+
+NUCLEO-L496ZG-P, macOS. The bootloader and the slow-blink application were
+flashed once with ST-LINK; after that the application was only updated over USB.
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Send the `FAST_BLINK 1` build (2736 bytes), press B1 | `Success` in 10.7 s, LED blinks fast |
+| 2 | Send the slow-blink build again, press B1 | `Success` in 10.7 s, LED blinks slowly |
+| 3 | Image size not a multiple of 8 (2739 bytes) | `Success`, last double word padded with `0xFF` |
+| 4 | Header length over 960 KiB | NAK at once, nothing erased |
+| 5 | Stop after the first chunk, then reset and press B1 | NAK after 5 s, the partial image is not started |
