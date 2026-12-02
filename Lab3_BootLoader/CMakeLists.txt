@@ -51,6 +51,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/board_init.c
     Core/Src/flash_writer.c
     Core/Src/flash_test.c
+    Core/Src/fw_update.c
 )
 
 # Add include paths
