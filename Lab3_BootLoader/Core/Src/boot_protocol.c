@@ -2,6 +2,7 @@
 #include "usb_rx.h"
 #include "usbd_cdc_if.h"
 #include "usbd_cdc.h"
+#include "fw_update.h"
 
 #define MAX_IMAGE_SIZE 983040U
 #define CHUNK_SIZE 256U
@@ -76,6 +77,10 @@ static void consume(uint8_t byte, uint32_t now_ms)
       {
         fail_transfer(now_ms);
       }
+      else if (!fw_update_begin(image_size))   /* erases the app region (~11 s) */
+      {
+        fail_transfer(now_ms);
+      }
       else
       {
         state = READ_DATA;
@@ -85,11 +90,21 @@ static void consume(uint8_t byte, uint32_t now_ms)
   }
   else if (state == READ_DATA)
   {
-    /* Part 2 counts only. Part 5 will feed this byte to the flash writer. */
+    /* Program the byte before counting it, so an ACK means it is in flash. */
+    if (!fw_update_write(byte))
+    {
+      fail_transfer(now_ms);
+      return;
+    }
     ++received;
     ++chunk_bytes;
     if (received == image_size || chunk_bytes == CHUNK_SIZE)
     {
+      if (received == image_size && !fw_update_finish())
+      {
+        fail_transfer(now_ms);
+        return;
+      }
       chunk_bytes = 0U;
       queue_response(0x06U, now_ms);
       if (received == image_size)
